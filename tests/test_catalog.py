@@ -146,7 +146,11 @@ def test_sorting_and_pagination_preserve_filters():
     client = Client()
     first = client.get("/ideas/", {"q": "Pagination", "category": 1, "sort": "title"})
     second = client.get("/ideas/", {"q": "Pagination", "category": 1, "sort": "title", "page": 2})
+    malformed_page = client.get("/ideas/", {
+        "q": "Pagination", "category": 1, "sort": "title", "page": "last",
+    })
     first_html, second_html = first.content.decode(), second.content.decode()
+    assert malformed_page.context["page_obj"].number == 1
     assert "Pagination 00" in first_html and "Pagination 11" in first_html
     assert "Pagination 12" not in first_html
     assert "Pagination 12" in second_html and "Pagination 13" in second_html

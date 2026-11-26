@@ -1,10 +1,8 @@
 {% extends "base.html" %}
 
-{% block title %}{{ category.name|default:"Без названия" }}{% endblock %}
-
 {% block content %}
   <a class="back-link" href="{% url 'taxonomy:categories' %}">← К категориям</a>
-  <h1 class="display-6 fw-bold mt-4">{{ category.name|default:"Без названия" }}</h1>
+  <h1 class="display-6 fw-bold mt-4">{{ title }}</h1>
   <p class="text-muted mb-4">Идеи на этом языке программирования · {{ ideas|length }}</p>
   <ul class="list-group">
     {% for idea in ideas %}

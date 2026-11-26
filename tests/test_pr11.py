@@ -33,10 +33,13 @@ def picture(name="idea.png", color="white"):
 
 
 def test_bound_filter_shows_errors_and_keeps_other_values(client):
-    response = client.get(reverse("catalog:ideas"), {"q": "Трекер", "created_at": "2026-02-30"})
+    response = client.get(reverse("catalog:ideas"), {
+        "q": "Трекер", "created_at": "2026-02-30", "page": 999,
+    })
     assert response.status_code == 400
     assert response.context["form"]["created_at"].errors
     assert 'value="Трекер"' in response.content.decode()
+    assert "<title>Идеи · IdeaHub</title>" in response.content.decode()
 
 
 def test_create_edit_and_display_image(tmp_path):
@@ -59,6 +62,7 @@ def test_create_edit_and_display_image(tmp_path):
             "image": SimpleUploadedFile("bad.png", b"broken", content_type="image/png"),
         })
         assert set(invalid.context["form"].errors) == {"description", "image"}
+        assert "<title>Предложить идею · IdeaHub</title>" in invalid.content.decode()
         assert not Idea.objects.filter(title=data["title"]).exists()
 
         created = client.post(create_url, {**data, "image": picture()})
@@ -72,7 +76,9 @@ def test_create_edit_and_display_image(tmp_path):
         edit_url = reverse("catalog:idea_edit", args=[idea.pk])
         assert client.get(edit_url).status_code == 403
         sign_in(client, 1)
-        assert client.get(edit_url).context["form"].initial["title"] == idea.title
+        edit_page = client.get(edit_url)
+        assert edit_page.context["form"].initial["title"] == idea.title
+        assert "<title>Редактировать идею · IdeaHub</title>" in edit_page.content.decode()
         assert client.get(reverse("catalog:idea_edit", args=[99999])).status_code == 404
         count = Idea.objects.count()
         response = client.post(edit_url, {
@@ -99,7 +105,9 @@ def test_selection_conflict_and_release_preserve_idea():
     assert first.get(select).status_code == first.get(release).status_code == 405
     assert first.post(select).status_code == first.post(release).status_code == 403
     assert first.post(select, first_token).status_code == 302
-    assert second.post(select, second_token).context["selection_form"].non_field_errors()
+    conflict = second.post(select, second_token)
+    assert conflict.context["selection_form"].non_field_errors()
+    assert "<title>Приложение для поиска волонтёрских проектов · IdeaHub</title>" in conflict.content.decode()
     another = reverse("catalog:idea_select", args=[3])
     assert first.post(another, first_token).context["selection_form"].non_field_errors()
     assert second.post(release, second_token).status_code == 403

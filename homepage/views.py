@@ -1,6 +1,7 @@
 """Главная страница каталога и общий обработчик ошибки 404."""
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.views.generic import TemplateView
 
 from catalog.queries import idea_listing, idea_totals
 from taxonomy.models import Category
@@ -11,13 +12,19 @@ def page_not_found(request: HttpRequest, exception: Exception) -> HttpResponse:
     return render(request, "404.html", status=404)
 
 
-def index(request: HttpRequest) -> HttpResponse:
+class HomePageView(TemplateView):
     """Показывает три последние идеи, категории и сводные счётчики."""
-    totals = idea_totals()
-    context = {
-        "ideas": idea_listing().order_by("-created_at", "-pk")[:3],
-        "categories": Category.objects.all(),
-        "total": totals["total"],
-        "available": totals["available"],
-    }
-    return render(request, "homepage/index.html", context)
+
+    template_name = "homepage/index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        totals = idea_totals()
+        context.update(
+            ideas=idea_listing().order_by("-created_at", "-pk")[:3],
+            categories=Category.objects.all(),
+            total=totals["total"],
+            available=totals["available"],
+        )
+
+        return context

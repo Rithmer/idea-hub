@@ -25,9 +25,11 @@ def test_detail_pages_show_related_data(client):
     category = client.get("/categories/3/")
     assert idea.status_code == category.status_code == 200
     assert "Трекер привычек" in idea.content.decode()
+    assert "<title>Трекер привычек с геймификацией · IdeaHub</title>" in idea.content.decode()
     assert "JavaScript" in idea.content.decode()
     assert "Иван Петров" in idea.content.decode()
     assert "Взята" in idea.content.decode()
+    assert "<title>JavaScript · IdeaHub</title>" in category.content.decode()
     assert 'href="/ideas/2/"' in category.content.decode()
 
 

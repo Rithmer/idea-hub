@@ -1,20 +1,22 @@
 """Представления каталога, проверка параметров и постраничный вывод."""
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from __future__ import annotations
+
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.http import Http404, HttpRequest, HttpResponse
+from django.forms import ModelForm
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from catalog import queries
 from catalog.forms import AvailableIdeaFilterForm, IdeaFilterForm, IdeaForm, SelectIdeaForm
-from catalog.models import Idea
+from catalog.models import Idea, IdeaQuerySet
 from catalog.parameters import integer_parameter
+from idea_hub.utils import DataMixin
 from participants.models import User
 from participants.views import current_participant
-
-
-PAGE_SIZE = 12
 
 
 def invalid_search(request: HttpRequest, message: str) -> HttpResponse:
@@ -22,80 +24,168 @@ def invalid_search(request: HttpRequest, message: str) -> HttpResponse:
     return render(request, "catalog/invalid_search.html", {"message": message}, status=400)
 
 
-def ideas(request: HttpRequest) -> HttpResponse:
+class IdeaListView(DataMixin, ListView):
     """Показывает каталог с фильтрами, сортировкой и сохранением параметров пагинации."""
-    form = IdeaFilterForm(request.GET)
-    if not form.is_valid():
-        return render(request, "catalog/idea_list.html", {"form": form}, status=400)
-    filters = form.cleaned_data
-    sort = filters["sort"]
-    listing = queries.filtered_ideas(
-        q=filters["q"], category=filters["category"], author=filters["author"],
-        status=filters["status"], created_at=filters["created_at"],
-    ).order_by(*queries.SORT_ORDERS[sort])
-    paginator = Paginator(listing, PAGE_SIZE)
-    try:
-        page = paginator.page(request.GET.get("page") or 1)
-    except PageNotAnInteger:
-        page = paginator.page(1)
-    except EmptyPage:
-        return render(request, "404.html", status=404)
-    context = {
-        "form": form, "ideas": page.object_list, "page_obj": page, "total": paginator.count,
-        "is_filtered": any(filters[field] for field in ("q", "category", "author", "status", "created_at")),
-    }
-    return render(request, "catalog/idea_list.html", context)
+
+    model = Idea
+    template_name = "catalog/idea_list.html"
+    context_object_name = "ideas"
+    title_page = "Идеи"
+    extra_context = {"heading": "Идеи для проектов"}
+    ordering = queries.SORT_ORDERS["newest"]
+    allow_empty = True
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+        self.form = IdeaFilterForm(request.GET)
+
+        if not self.form.is_valid():
+            self.object_list = Idea.objects.none()
+            context = self.get_context_data()
+            return self.render_to_response(context, status=400)
+
+        try:
+            return super().get(request, *args, **kwargs)
+        except Http404:
+            return render(request, "404.html", status=404)
+
+    def get_ordering(self) -> tuple[str, ...]:
+        if "sort" in self.request.GET:
+            return queries.SORT_ORDERS[self.form.cleaned_data["sort"]]
+
+        return self.ordering
+
+    def get_queryset(self) -> IdeaQuerySet:
+        filters = self.form.cleaned_data
+
+        return queries.filtered_ideas(
+            q=filters["q"], category=filters["category"], author=filters["author"],
+            status=filters["status"], created_at=filters["created_at"],
+        ).order_by(*self.get_ordering())
+
+    def get_paginate_by(self, queryset):
+        if self.form.errors:
+            return None
+
+        return super().get_paginate_by(queryset)
+
+    def paginate_queryset(self, queryset, page_size):
+        page_number = self.request.GET.get(self.page_kwarg)
+
+        if page_number:
+            try:
+                int(page_number)
+            except ValueError:
+                self.kwargs[self.page_kwarg] = 1
+
+        return super().paginate_queryset(queryset, page_size)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        paginator = context["paginator"]
+        filters = self.form.cleaned_data
+        filter_fields = ("q", "category", "author", "status", "created_at")
+        context.update(
+            form=self.form,
+            total=paginator.count if paginator else 0,
+            is_filtered=any(filters.get(field) for field in filter_fields),
+        )
+
+        return context
 
 
-def idea_detail(request: HttpRequest, idea_id: int) -> HttpResponse:
+class IdeaDetailView(DataMixin, DetailView):
     """Показывает идею со связанными объектами или возвращает страницу 404."""
-    try:
-        idea = get_object_or_404(queries.idea_listing(), pk=idea_id)
-    except Http404:
-        return render(request, "catalog/idea_not_found.html", status=404)
-    return render_idea_detail(request, idea, current_participant(request))
+
+    model = Idea
+    template_name = "catalog/idea_detail.html"
+    context_object_name = "idea"
+    pk_url_kwarg = "idea_id"
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+        try:
+            return super().get(request, *args, **kwargs)
+        except Http404:
+            return render(request, "catalog/idea_not_found.html", status=404)
+
+    def get_queryset(self) -> IdeaQuerySet:
+        return queries.idea_listing()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        participant = current_participant(self.request)
+
+        return self.get_mixin_context(context, **idea_detail_context(self.object, participant))
 
 
-def render_idea_detail(request: HttpRequest, idea: Idea, participant: User | None,
-                       selection_form: SelectIdeaForm | None = None) -> HttpResponse:
-    return render(request, "catalog/idea_detail.html", {
-        "idea": idea, "created_at": idea.created_at, "participant": participant,
-        "selection_form": selection_form,
-        "can_release": participant and (participant.is_admin or idea.selected_by_id == participant.pk),
-    })
+def idea_detail_context(idea: Idea, participant: User | None):
+    """Формирует данные карточки для просмотра и отображения ошибок выбора."""
+    can_release = participant is not None and (participant.is_admin or idea.selected_by_id == participant.pk)
+
+    return {
+        "idea": idea,
+        "title": idea.title or "Без названия",
+        "created_at": idea.created_at,
+        "participant": participant,
+        "can_release": can_release,
+    }
 
 
-@require_http_methods(["GET", "POST"])
-def idea_create(request: HttpRequest) -> HttpResponse:
-    participant = current_participant(request)
-    if participant is None:
-        return redirect("participants:login")
-    form = IdeaForm(request.POST, request.FILES) if request.method == "POST" else IdeaForm()
-    if form.is_bound and form.is_valid():
-        form.instance.author = participant
-        return redirect(form.save())
-    return render(request, "catalog/idea_form.html", {"form": form, "heading": "Предложить идею"})
+@method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
+class IdeaCreateView(DataMixin, CreateView):
+    """Создаёт идею от имени участника текущего сеанса."""
+
+    model = Idea
+    form_class = IdeaForm
+    template_name = "catalog/idea_form.html"
+    title_page = "Предложить идею"
+
+    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
+        participant = current_participant(request)
+
+        if participant is None:
+            return redirect("participants:login")
+
+        self.participant = participant
+
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form: ModelForm[Idea]) -> HttpResponse:
+        form.instance.author = self.participant
+
+        return super().form_valid(form)
 
 
-@require_http_methods(["GET", "POST"])
-def idea_edit(request: HttpRequest, idea_id: int) -> HttpResponse:
-    idea = get_object_or_404(Idea, pk=idea_id)
-    participant = current_participant(request)
-    if participant is None:
-        return redirect("participants:login")
-    if not participant.is_admin:
-        raise PermissionDenied
-    data = request.POST if request.method == "POST" else None
-    files = request.FILES if request.method == "POST" else None
-    form = IdeaForm(data, files, instance=idea)
-    if form.is_bound and form.is_valid():
-        idea = form.save(commit=False)
+@method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
+class IdeaUpdateView(DataMixin, UpdateView):
+    """Позволяет администратору каталога редактировать поля существующей идеи."""
+
+    model = Idea
+    form_class = IdeaForm
+    template_name = "catalog/idea_form.html"
+    context_object_name = "idea"
+    pk_url_kwarg = "idea_id"
+    title_page = "Редактировать идею"
+
+    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
+        participant = current_participant(request)
+
+        if participant is None or not participant.is_admin:
+            self.get_object()
+
+            if participant is None:
+                return redirect("participants:login")
+
+            raise PermissionDenied
+
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form: ModelForm[Idea]) -> HttpResponse:
+        self.object = form.save(commit=False)
+
         if form.changed_data:
-            idea.save(update_fields=form.changed_data)
-        return redirect(idea)
-    return render(request, "catalog/idea_form.html", {
-        "form": form, "idea": idea, "heading": "Редактировать идею",
-    })
+            self.object.save(update_fields=form.changed_data)
+
+        return HttpResponseRedirect(self.get_success_url())
 
 
 @require_POST
@@ -118,7 +208,11 @@ def idea_select(request: HttpRequest, idea_id: int) -> HttpResponse:
                 return redirect(idea)
             form.add_error(None, "Эту идею уже выбрали.")
         idea.refresh_from_db()
-    return render_idea_detail(request, idea, participant, form)
+
+    context = idea_detail_context(idea, participant)
+    context["selection_form"] = form
+
+    return render(request, IdeaDetailView.template_name, context)
 
 
 @require_POST
