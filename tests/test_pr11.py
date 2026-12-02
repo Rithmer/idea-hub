@@ -9,17 +9,16 @@ from PIL import Image
 
 from catalog.models import Idea
 from participants.models import User
-from passwords import hash_password
 
 
 def sign_in(client, participant_id):
     participant = User.objects.get(pk=participant_id)
-    participant.password = hash_password("test-password")
+    participant.set_password("test-password")
     participant.save(update_fields=["password"])
     url = reverse("participants:login")
     client.get(url)
     response = client.post(url, {
-        "name": participant.name,
+        "username": participant.username,
         "password": "test-password",
         "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
     })
@@ -45,7 +44,7 @@ def test_bound_filter_shows_errors_and_keeps_other_values(client):
 def test_create_edit_and_display_image(tmp_path):
     client = Client(enforce_csrf_checks=True)
     create_url = reverse("catalog:idea_create")
-    assert client.get(create_url).url == reverse("participants:login")
+    assert client.get(create_url).url == f"{reverse('participants:login')}?next={create_url}"
     sign_in(client, 2)
 
     assert 'enctype="multipart/form-data"' in client.get(create_url).content.decode()
@@ -74,7 +73,9 @@ def test_create_edit_and_display_image(tmp_path):
         assert idea.image.url in client.get(created.url).content.decode()
 
         edit_url = reverse("catalog:idea_edit", args=[idea.pk])
-        assert client.get(edit_url).status_code == 403
+        assert client.get(edit_url).status_code == 200
+        sign_in(client, 3)
+        assert client.get(edit_url).status_code == 404
         sign_in(client, 1)
         edit_page = client.get(edit_url)
         assert edit_page.context["form"].initial["title"] == idea.title
@@ -110,7 +111,7 @@ def test_selection_conflict_and_release_preserve_idea():
     assert "<title>Приложение для поиска волонтёрских проектов · IdeaHub</title>" in conflict.content.decode()
     another = reverse("catalog:idea_select", args=[3])
     assert first.post(another, first_token).context["selection_form"].non_field_errors()
-    assert second.post(release, second_token).status_code == 403
+    assert second.post(release, second_token).status_code == 404
     assert Idea.objects.taken().get(pk=1).selected_by_id == 2
     assert first.post(release, first_token).status_code == 302
     assert Idea.objects.available().get(pk=1).selected_by_id is None
@@ -119,7 +120,8 @@ def test_selection_conflict_and_release_preserve_idea():
 
 
 def test_admin_can_upload_and_replace_image(client, tmp_path):
-    client.force_login(get_user_model().objects.create_superuser(username="admin", password="test-password"))
+    admin = get_user_model().objects.create_superuser(username="site_admin", password="test-password")
+    client.force_login(admin)
     idea = Idea.objects.get(pk=2)
     url = reverse("admin:catalog_idea_change", args=[idea.pk])
     data = {

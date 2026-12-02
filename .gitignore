@@ -29,6 +29,9 @@ local_settings.py
 # Рабочая база Django; data/idea_hub.sqlite хранится в Git для ПР7
 /db.sqlite3
 /media/
+
+# Письма файлового почтового бэкенда
+/sent_emails/
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm

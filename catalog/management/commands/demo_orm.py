@@ -16,7 +16,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         """Демонстрирует создание, чтение, изменение и удаление с откатом всех записей."""
         category = Category.objects.create(name="ORM demo category")
-        user = User.objects.create(name="ORM demo user", password="!unusable")
+        user = User.objects.create_user(username="orm_demo_user", name="ORM demo user")
         idea = Idea.objects.create(title="ORM demo idea", description="Учебная запись",
                                    category=category, author=user)
         self.stdout.write(f"CREATE: {idea.pk}; READ: {Idea.objects.get(pk=idea.pk)}")

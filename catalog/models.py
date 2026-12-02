@@ -1,4 +1,5 @@
 """Модель идеи, связи и ограничения целостности."""
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -36,7 +37,7 @@ class Idea(models.Model):
         related_name="ideas", verbose_name="Категория",
     )
     author = models.ForeignKey(
-        "participants.User", on_delete=models.PROTECT,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="authored_ideas", verbose_name="Автор",
     )
     status = models.CharField(
@@ -44,7 +45,7 @@ class Idea(models.Model):
         help_text="Для взятой идеи укажите участника в поле «Выбрал».",
     )
     selected_by = models.ForeignKey(
-        "participants.User", on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name="selected_ideas", verbose_name="Выбрал",
     )
     created_at = models.DateField("Дата создания", default=timezone.localdate)
@@ -53,6 +54,7 @@ class Idea(models.Model):
         ordering = ("-created_at", "-pk")
         verbose_name = "Идея"
         verbose_name_plural = "Идеи"
+        permissions = [("release_idea", "Может освобождать любые идеи")]
         indexes = [models.Index(fields=["status", "created_at"], name="idea_status_date")]
         constraints = [
             models.CheckConstraint(

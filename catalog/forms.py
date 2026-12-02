@@ -28,11 +28,9 @@ class AvailableIdeaFilterForm(forms.Form):
         ]
 
 
-class IdeaFilterForm(AvailableIdeaFilterForm):
-    author = forms.IntegerField(
-        label="Автор", required=False, min_value=1, max_value=MAX_PARAMETER_VALUE,
-        widget=forms.Select(attrs={"class": "form-select"}),
-    )
+class OwnIdeaFilterForm(AvailableIdeaFilterForm):
+    """Фильтры списка «Мои идеи»: участник видит только свои идеи, поэтому автора выбирать не нужно."""
+
     status = forms.ChoiceField(
         label="Статус", required=False,
         choices=[("", "Любой"), *Idea.Status.choices],
@@ -56,15 +54,27 @@ class IdeaFilterForm(AvailableIdeaFilterForm):
     def __init__(self, data=None):
         super().__init__(data)
         self.fields["q"].label = "Фрагмент названия"
-        self.fields["author"].widget.choices = [
-            ("", "Все авторы"), *User.objects.values_list("pk", "name"),
-        ]
 
     def clean_sort(self) -> str:
         sort = self.cleaned_data["sort"]
         if "sort" in self.data and not sort:
             raise forms.ValidationError("Выберите доступный порядок сортировки.")
         return sort or "newest"
+
+
+class IdeaFilterForm(OwnIdeaFilterForm):
+    author = forms.IntegerField(
+        label="Автор", required=False, min_value=1, max_value=MAX_PARAMETER_VALUE,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    field_order = ["q", "category", "author", "status", "created_at", "sort"]
+
+    def __init__(self, data=None):
+        super().__init__(data)
+        self.fields["author"].widget.choices = [
+            ("", "Все авторы"), *User.objects.values_list("pk", "name"),
+        ]
 
 
 class IdeaForm(forms.ModelForm):

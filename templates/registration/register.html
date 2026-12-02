@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="card detail-card mx-auto col-md-8 col-lg-6">
+    <div class="card-body p-4">
+      <h1 class="h3 mb-4">Регистрация в IdeaHub</h1>
+      <form class="auth-form" method="post">
+        {% csrf_token %}
+        {% include "includes/form_fields.html" %}
+        <button class="btn btn-primary" type="submit">Зарегистрироваться</button>
+      </form>
+      <div class="auth-links">
+        <span>Уже есть учётная запись? <a href="{% url 'participants:login' %}">Войти</a></span>
+      </div>
+    </div>
+  </section>
+{% endblock %}

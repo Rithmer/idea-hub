@@ -30,6 +30,7 @@ def catalog_data(django_database):
 
     from catalog.models import Idea
     from participants.models import User
+    from participants.roles import catalog_admins_group
     from taxonomy.models import Category
 
     with transaction.atomic():
@@ -39,12 +40,13 @@ def catalog_data(django_database):
             Category(id=5, name="Go"),
         ])
         User.objects.bulk_create([
-            User(id=1, name="Администратор", password="!", is_admin=True),
-            User(id=2, name="Анна Смирнова", password="!"),
-            User(id=3, name="Иван Петров", password="!"),
-            User(id=4, name="Мария Кузнецова", password="!"),
-            User(id=5, name="Дмитрий Соколов", password="!"),
+            User(id=1, username="admin", name="Администратор", password="!"),
+            User(id=2, username="anna", name="Анна Смирнова", email="anna@example.com", password="!"),
+            User(id=3, username="ivan", name="Иван Петров", password="!"),
+            User(id=4, username="maria", name="Мария Кузнецова", password="!"),
+            User(id=5, username="dmitry", name="Дмитрий Соколов", password="!"),
         ])
+        catalog_admins_group().user_set.add(1)
         Idea.objects.bulk_create([
             Idea(id=1, title="Приложение для поиска волонтёрских проектов",
                  description="Сервис для поиска инициатив рядом с пользователем.",
@@ -68,3 +70,11 @@ def catalog_data(django_database):
 def client():
     """HTTP-клиент Django для запросов к страницам сайта."""
     return Client()
+
+
+@pytest.fixture(autouse=True)
+def empty_outbox():
+    """Очищает locmem-почту: Django сбрасывает её только в собственном TestCase."""
+    from django.core import mail
+
+    mail.outbox = []

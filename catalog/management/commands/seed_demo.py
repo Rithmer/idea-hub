@@ -6,6 +6,7 @@ from django.db import transaction
 
 from catalog.models import Idea
 from participants.models import User
+from participants.roles import CATALOG_ADMINS
 from taxonomy.models import Category
 
 
@@ -34,7 +35,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         """Добавляет отсутствующие учебные идеи, сохраняя существующие записи."""
         category = Category.objects.filter(name="Python").first()
-        authors = list(User.objects.filter(is_admin=False).order_by("pk"))
+        participants = User.objects.exclude(groups__name=CATALOG_ADMINS).filter(is_superuser=False)
+        authors = list(participants.order_by("pk"))
         if category is None or not authors:
             raise CommandError("Сначала выполните migrate и import_pr7.")
         created = 0

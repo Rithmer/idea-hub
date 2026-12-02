@@ -1,22 +1,26 @@
 """Представления каталога, проверка параметров и постраничный вывод."""
 from __future__ import annotations
 
-from django.core.exceptions import PermissionDenied
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.forms import ModelForm
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods, require_POST
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from catalog import queries
-from catalog.forms import AvailableIdeaFilterForm, IdeaFilterForm, IdeaForm, SelectIdeaForm
+from catalog.forms import (
+    AvailableIdeaFilterForm, IdeaFilterForm, IdeaForm, OwnIdeaFilterForm, SelectIdeaForm,
+)
 from catalog.models import Idea, IdeaQuerySet
 from catalog.parameters import integer_parameter
 from idea_hub.utils import DataMixin
-from participants.models import User
-from participants.views import current_participant
+from participants.models import User, signed_in_user
 
 
 def invalid_search(request: HttpRequest, message: str) -> HttpResponse:
@@ -34,9 +38,10 @@ class IdeaListView(DataMixin, ListView):
     extra_context = {"heading": "Идеи для проектов"}
     ordering = queries.SORT_ORDERS["newest"]
     allow_empty = True
+    filter_form_class: type[OwnIdeaFilterForm] = IdeaFilterForm
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
-        self.form = IdeaFilterForm(request.GET)
+        self.form = self.filter_form_class(request.GET)
 
         if not self.form.is_valid():
             self.object_list = Idea.objects.none()
@@ -58,7 +63,7 @@ class IdeaListView(DataMixin, ListView):
         filters = self.form.cleaned_data
 
         return queries.filtered_ideas(
-            q=filters["q"], category=filters["category"], author=filters["author"],
+            q=filters["q"], category=filters["category"], author=filters.get("author"),
             status=filters["status"], created_at=filters["created_at"],
         ).order_by(*self.get_ordering())
 
@@ -93,6 +98,19 @@ class IdeaListView(DataMixin, ListView):
         return context
 
 
+class MyIdeasView(LoginRequiredMixin, IdeaListView):
+    """Показывает только идеи, которые текущий участник предложил или выбрал."""
+
+    title_page = "Мои идеи"
+    extra_context = {"heading": "Мои идеи"}
+    filter_form_class = OwnIdeaFilterForm
+
+    def get_queryset(self) -> IdeaQuerySet:
+        user = self.request.user
+
+        return super().get_queryset().filter(Q(author_id=user.pk) | Q(selected_by_id=user.pk))
+
+
 class IdeaDetailView(DataMixin, DetailView):
     """Показывает идею со связанными объектами или возвращает страницу 404."""
 
@@ -112,52 +130,50 @@ class IdeaDetailView(DataMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        participant = current_participant(self.request)
 
-        return self.get_mixin_context(context, **idea_detail_context(self.object, participant))
+        return self.get_mixin_context(context, **idea_detail_context(self.object, self.request.user))
 
 
-def idea_detail_context(idea: Idea, participant: User | None):
-    """Формирует данные карточки для просмотра и отображения ошибок выбора."""
-    can_release = participant is not None and (participant.is_admin or idea.selected_by_id == participant.pk)
+def idea_detail_context(idea: Idea, user: User | AnonymousUser):
+    """Формирует данные карточки и доступные текущему участнику действия."""
+    is_author = idea.author_id == user.pk
+    is_selector = idea.selected_by_id == user.pk
 
     return {
         "idea": idea,
         "title": idea.title or "Без названия",
         "created_at": idea.created_at,
-        "participant": participant,
-        "can_release": can_release,
+        "can_edit": user.is_authenticated and (is_author or user.has_perm("catalog.change_idea")),
+        "can_release": user.is_authenticated and (is_selector or user.has_perm("catalog.release_idea")),
     }
 
 
+def editable_ideas(user: User | AnonymousUser) -> IdeaQuerySet:
+    """Возвращает идеи, которые участник может редактировать: свои или все при праве change_idea."""
+    if user.has_perm("catalog.change_idea"):
+        return Idea.objects.all()
+
+    return Idea.objects.filter(author_id=user.pk)
+
+
 @method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
-class IdeaCreateView(DataMixin, CreateView):
-    """Создаёт идею от имени участника текущего сеанса."""
+class IdeaCreateView(LoginRequiredMixin, DataMixin, CreateView):
+    """Создаёт идею; автором на сервере назначается текущий участник."""
 
     model = Idea
     form_class = IdeaForm
     template_name = "catalog/idea_form.html"
     title_page = "Предложить идею"
 
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
-        participant = current_participant(request)
-
-        if participant is None:
-            return redirect("participants:login")
-
-        self.participant = participant
-
-        return super().dispatch(request, *args, **kwargs)
-
     def form_valid(self, form: ModelForm[Idea]) -> HttpResponse:
-        form.instance.author = self.participant
+        form.instance.author = signed_in_user(self.request)
 
         return super().form_valid(form)
 
 
 @method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
-class IdeaUpdateView(DataMixin, UpdateView):
-    """Позволяет администратору каталога редактировать поля существующей идеи."""
+class IdeaUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
+    """Редактирует идею автора; администратор каталога может редактировать любую идею."""
 
     model = Idea
     form_class = IdeaForm
@@ -166,18 +182,8 @@ class IdeaUpdateView(DataMixin, UpdateView):
     pk_url_kwarg = "idea_id"
     title_page = "Редактировать идею"
 
-    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
-        participant = current_participant(request)
-
-        if participant is None or not participant.is_admin:
-            self.get_object()
-
-            if participant is None:
-                return redirect("participants:login")
-
-            raise PermissionDenied
-
-        return super().dispatch(request, *args, **kwargs)
+    def get_queryset(self) -> IdeaQuerySet:
+        return editable_ideas(self.request.user)
 
     def form_valid(self, form: ModelForm[Idea]) -> HttpResponse:
         self.object = form.save(commit=False)
@@ -188,12 +194,11 @@ class IdeaUpdateView(DataMixin, UpdateView):
         return HttpResponseRedirect(self.get_success_url())
 
 
+@login_required
 @require_POST
 def idea_select(request: HttpRequest, idea_id: int) -> HttpResponse:
     idea = get_object_or_404(queries.idea_listing(), pk=idea_id)
-    participant = current_participant(request)
-    if participant is None:
-        return redirect("participants:login")
+    participant = signed_in_user(request)
     form = SelectIdeaForm(request.POST, idea=idea, participant=participant)
     if form.is_valid():
         try:
@@ -215,15 +220,18 @@ def idea_select(request: HttpRequest, idea_id: int) -> HttpResponse:
     return render(request, IdeaDetailView.template_name, context)
 
 
+@login_required
 @require_POST
 def idea_release(request: HttpRequest, idea_id: int) -> HttpResponse:
-    idea = get_object_or_404(Idea, pk=idea_id)
-    participant = current_participant(request)
-    if participant is None:
-        return redirect("participants:login")
-    if idea.selected_by_id is not None and idea.selected_by_id != participant.pk and not participant.is_admin:
-        raise PermissionDenied
+    """Освобождает выбранную идею; чужую идею может освободить только участник с release_idea."""
+    ideas = Idea.objects.taken()
+
+    if not request.user.has_perm("catalog.release_idea"):
+        ideas = ideas.filter(selected_by_id=request.user.pk)
+
+    idea = get_object_or_404(ideas, pk=idea_id)
     idea.release()
+
     return redirect(idea)
 
 

@@ -6,7 +6,6 @@ from django.urls import reverse
 
 from catalog.models import Idea
 from participants.models import User
-from passwords import verify_password
 from taxonomy.models import Category
 
 
@@ -64,22 +63,22 @@ def participant_form_data(client, url, **fields):
     return fields
 
 
-def test_admin_participant_password_is_hashed_and_preserved(client):
+def test_admin_creates_participant_with_hashed_password(client):
     client.force_login(get_user_model().objects.create_superuser(username="pr10"))
     add_url = reverse("admin:participants_user_add")
-    form = participant_form_data(client, add_url, name="Новый участник", new_password="example-password")
+    form = participant_form_data(
+        client, add_url, username="new_member", name="Новый участник", email="new@example.com",
+        usable_password="true", password1="example-password-42", password2="example-password-42",
+    )
     assert client.post(add_url, form).status_code == 302
-    user = User.objects.get(name="Новый участник")
-    password_hash = user.password
-    assert password_hash.startswith("pbkdf2_sha256$")
-    assert verify_password(password_hash, "example-password")
+    user = User.objects.get(username="new_member")
+    assert user.name == "Новый участник"
+    assert user.password.startswith("pbkdf2_sha256$")
+    assert user.check_password("example-password-42")
 
-    url = reverse("admin:participants_user_change", args=[user.pk])
-    assert password_hash not in client.get(url).content.decode()
-    form = participant_form_data(client, url, name="Переименованный участник")
-    assert client.post(url, form).status_code == 302
-    user.refresh_from_db()
-    assert user.password == password_hash
+    change_page = client.get(reverse("admin:participants_user_change", args=[user.pk])).content.decode()
+    assert user.password not in change_page
+    assert "Новый участник" in change_page
 
 
 def test_creation_date_filter_and_pagination_do_not_cause_n_plus_one(client):

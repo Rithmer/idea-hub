@@ -25,17 +25,17 @@
       </dl>
       {% if selection_form.non_field_errors %}<div class="text-danger">{{ selection_form.non_field_errors }}</div>{% endif %}
       <div class="d-flex flex-wrap gap-2">
-        {% if participant.is_admin %}
+        {% if can_edit %}
           <a class="btn btn-outline-primary" href="{% url 'catalog:idea_edit' idea.pk %}">Редактировать</a>
         {% endif %}
         {% if idea.is_available %}
-          {% if participant %}
+          {% if user.is_authenticated %}
             <form method="post" action="{% url 'catalog:idea_select' idea.pk %}">
               {% csrf_token %}
               <button class="btn btn-primary" type="submit">Выбрать идею</button>
             </form>
           {% else %}
-            <a href="{% url 'participants:login' %}">Войти, чтобы выбрать идею</a>
+            <a href="{% url 'participants:login' %}?next={{ request.path|urlencode }}">Войти, чтобы выбрать идею</a>
           {% endif %}
         {% elif can_release %}
           <form method="post" action="{% url 'catalog:idea_release' idea.pk %}">

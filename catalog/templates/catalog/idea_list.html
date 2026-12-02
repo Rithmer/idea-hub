@@ -24,11 +24,11 @@
     {% if page_obj.has_previous or page_obj.has_next %}
       <nav class="d-flex flex-wrap gap-3 align-items-center mt-4" aria-label="Страницы каталога">
         {% if page_obj.has_previous %}
-          <a class="btn btn-outline-primary" href="{% url 'catalog:ideas' %}{% querystring page=page_obj.previous_page_number %}">← Предыдущая</a>
+          <a class="btn btn-outline-primary" href="{{ request.path }}{% querystring page=page_obj.previous_page_number %}">← Предыдущая</a>
         {% endif %}
         <span>Страница {{ page_obj.number }}</span>
         {% if page_obj.has_next %}
-          <a class="btn btn-outline-primary" href="{% url 'catalog:ideas' %}{% querystring page=page_obj.next_page_number %}">Следующая →</a>
+          <a class="btn btn-outline-primary" href="{{ request.path }}{% querystring page=page_obj.next_page_number %}">Следующая →</a>
         {% endif %}
       </nav>
     {% endif %}

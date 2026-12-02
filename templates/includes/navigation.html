@@ -7,17 +7,29 @@
     </a>
     <div class="nav ms-auto">
       <a class="nav-link" href="{% url 'homepage:index' %}"{% if request.resolver_match.namespace == 'homepage' %} aria-current="page"{% endif %}>Главная</a>
-      <a class="nav-link" href="{% url 'catalog:ideas' %}"{% if request.resolver_match.namespace == 'catalog' and request.resolver_match.url_name != 'statistics' and request.resolver_match.url_name != 'authors' %} aria-current="page"{% endif %}>Идеи</a>
+      <a class="nav-link" href="{% url 'catalog:ideas' %}"{% if request.resolver_match.namespace == 'catalog' and request.resolver_match.url_name != 'statistics' and request.resolver_match.url_name != 'authors' and request.resolver_match.url_name != 'my_ideas' %} aria-current="page"{% endif %}>Идеи</a>
       <a class="nav-link" href="{% url 'taxonomy:categories' %}"{% if request.resolver_match.namespace == 'taxonomy' %} aria-current="page"{% endif %}>Категории</a>
       <a class="nav-link" href="{% url 'catalog:authors' %}"{% if request.resolver_match.url_name == 'authors' %} aria-current="page"{% endif %}>Авторы</a>
       <a class="nav-link" href="{% url 'catalog:statistics' %}"{% if request.resolver_match.url_name == 'statistics' %} aria-current="page"{% endif %}>Статистика</a>
-      {% if request.session.participant_id %}
+      {% if user.is_authenticated %}
+        <a class="nav-link" href="{% url 'catalog:my_ideas' %}"{% if request.resolver_match.url_name == 'my_ideas' %} aria-current="page"{% endif %}>Мои идеи</a>
+      {% endif %}
+    </div>
+    <div class="nav user-nav">
+      {% if user.is_authenticated %}
+        <span class="nav-user">
+          {{ user.name|default:user.username }}
+          {% if is_catalog_admin %}<span class="badge role-badge">Администратор каталога</span>{% endif %}
+        </span>
+        <a class="nav-link" href="{% url 'participants:profile' %}"{% if request.resolver_match.url_name == 'profile' %} aria-current="page"{% endif %}>Мой профиль</a>
+        <a class="nav-link" href="{% url 'participants:password_change' %}"{% if request.resolver_match.url_name == 'password_change' %} aria-current="page"{% endif %}>Сменить пароль</a>
         <form method="post" action="{% url 'participants:logout' %}">
           {% csrf_token %}
           <button class="nav-link border-0" type="submit">Выйти</button>
         </form>
       {% else %}
-        <a class="nav-link" href="{% url 'participants:login' %}">Войти</a>
+        <a class="nav-link" href="{% url 'participants:login' %}"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Войти</a>
+        <a class="nav-link" href="{% url 'participants:register' %}"{% if request.resolver_match.url_name == 'register' %} aria-current="page"{% endif %}>Регистрация</a>
       {% endif %}
     </div>
   </nav>

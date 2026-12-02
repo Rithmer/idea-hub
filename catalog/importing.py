@@ -6,10 +6,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from django.contrib.auth.hashers import make_password
 from django.db import connection, models, transaction
 
 from catalog.models import Idea
 from participants.models import User
+from participants.roles import catalog_admins_group
+from passwords import ALGORITHM as PR7_HASH_ALGORITHM
 from taxonomy.models import Category
 
 
@@ -57,6 +60,24 @@ def _save_and_verify(model: type[models.Model], rows: list[dict[str, Any]]) -> N
         raise ValueError(f"Проверка переноса {model.__name__} не пройдена.")
 
 
+def _participant_rows(users: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Превращает участников ПР7 в учётные записи Django: логин из имени, пароль в виде хеша."""
+    rows = []
+
+    for user in users:
+        if user["password"].startswith(f"{PR7_HASH_ALGORITHM}$"):
+            raise ValueError(f"Пароль участника {user['id']} уже хеширован форматом ПР7, перенос невозможен.")
+
+        rows.append({
+            "id": user["id"],
+            "username": "_".join(user["name"].split()),
+            "name": user["name"],
+            "password": make_password(user["password"]),
+        })
+
+    return rows
+
+
 def import_pr7(source: Path) -> Pr7Snapshot:
     """Переносит данные в пустую базу; любая ошибка откатывает все вставки."""
     source = source.resolve()
@@ -69,7 +90,11 @@ def import_pr7(source: Path) -> Pr7Snapshot:
     with transaction.atomic():
         if Category.objects.exists() or User.objects.exists() or Idea.objects.exists():
             raise ValueError("Целевые таблицы не пусты; повторный перенос запрещён.")
-        for model, rows in ((Category, snapshot.categories), (User, snapshot.users),
+        for model, rows in ((Category, snapshot.categories), (User, _participant_rows(snapshot.users)),
                             (Idea, snapshot.ideas)):
             _save_and_verify(model, rows)
+
+        admin_ids = [user["id"] for user in snapshot.users if user["is_admin"]]
+        catalog_admins_group().user_set.add(*admin_ids)
+
     return snapshot

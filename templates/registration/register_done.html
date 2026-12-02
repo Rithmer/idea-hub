@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="card detail-card mx-auto col-md-8 col-lg-6">
+    <div class="card-body p-4">
+      <h1 class="h3">Регистрация завершена</h1>
+      <p>Учётная запись создана. Теперь можно войти и предлагать или выбирать идеи.</p>
+      <a class="btn btn-primary" href="{% url 'participants:login' %}">Перейти ко входу</a>
+    </div>
+  </section>
+{% endblock %}

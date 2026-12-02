@@ -1,4 +1,4 @@
-<form class="search-panel mb-4" method="get" action="{% if available %}{% url 'catalog:available' %}{% else %}{% url 'catalog:ideas' %}{% endif %}">
+<form class="search-panel mb-4" method="get" action="{{ request.path }}">
   {% if form.errors %}
     <p class="alert alert-danger w-100 mb-0" role="alert">Проверьте параметры поиска.</p>
   {% endif %}
@@ -12,6 +12,6 @@
   {% endfor %}
   <div class="search-actions">
     <button class="btn btn-primary" type="submit">Найти</button>
-    <a class="btn btn-outline-primary" href="{% if available %}{% url 'catalog:available' %}{% else %}{% url 'catalog:ideas' %}{% endif %}">Сбросить</a>
+    <a class="btn btn-outline-primary" href="{{ request.path }}">Сбросить</a>
   </div>
 </form>

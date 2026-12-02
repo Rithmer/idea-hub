@@ -10,6 +10,7 @@ app_name = "catalog"
 urlpatterns = [
     path("", views.IdeaListView.as_view(), name="ideas"),
     path("available/", views.available_ideas, name="available"),
+    path("mine/", views.MyIdeasView.as_view(), name="my_ideas"),
     path("selected/", views.selected_ideas, name="selected"),
     path("authors/", views.authors, name="authors"),
     path("statistics/", views.statistics, name="statistics"),
