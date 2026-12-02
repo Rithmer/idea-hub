@@ -5,7 +5,8 @@ from typing import TypedDict
 from django.db.models import Count, F, Max, Min, Q, QuerySet
 from django_stubs_ext import WithAnnotations
 
-from catalog.models import Idea, IdeaQuerySet
+from catalog.managers import IdeaQuerySet
+from catalog.models import Idea
 from participants.models import User
 from taxonomy.models import Category
 

@@ -1,9 +1,12 @@
 """Администрирование участников каталога и их связей с идеями."""
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 
 from catalog.admin import IdeaInline
-from participants.models import User
+
+
+User = get_user_model()
 
 
 class AuthoredIdeaInline(IdeaInline):

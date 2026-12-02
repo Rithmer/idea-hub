@@ -2,12 +2,14 @@ from typing import Any
 
 from django.views.generic.base import ContextMixin
 
+from idea_hub.constants import IDEAS_PER_PAGE
+
 
 class DataMixin(ContextMixin):
     """Передаёт заголовок и дополнительные данные в шаблон, задаёт размер страницы списка."""
 
     title_page: str | None = None
-    paginate_by: int | None = 12
+    paginate_by: int | None = IDEAS_PER_PAGE
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)

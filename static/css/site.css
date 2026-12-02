@@ -686,7 +686,6 @@ a:focus-visible {
   box-shadow: 0 0 0 3px #24635220;
 }
 
-/* Поля встроенных форм Django auth выводятся без классов Bootstrap. */
 .auth-form input:not([type="hidden"]) {
   display: block;
   width: 100%;

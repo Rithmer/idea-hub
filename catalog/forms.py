@@ -1,7 +1,11 @@
 from django import forms
 
 from catalog.models import Idea
-from catalog.parameters import MAX_PARAMETER_VALUE
+from catalog.constants import (
+    IMAGE_ACCEPT, IMAGE_FORMAT_NAMES, IMAGE_FORMATS,
+    MAX_IMAGE_SIZE_BYTES, MAX_IMAGE_SIZE_MB, MAX_PARAMETER_VALUE,
+)
+from idea_hub.constants import IDEA_TITLE_MAX_LENGTH
 from participants.models import User
 from taxonomy.models import Category
 
@@ -10,7 +14,7 @@ class AvailableIdeaFilterForm(forms.Form):
     q = forms.CharField(
         label="Название, описание или язык",
         required=False,
-        max_length=200,
+        max_length=IDEA_TITLE_MAX_LENGTH,
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Например, Трекер"}),
     )
     category = forms.IntegerField(
@@ -84,14 +88,14 @@ class IdeaForm(forms.ModelForm):
         labels = {"category": "Язык программирования", "image": "Иллюстрация"}
         help_texts = {
             "description": "Опишите задачу проекта и его основные возможности.",
-            "image": "Необязательный файл в формате JPEG, PNG или WebP до 5 МБ.",
+            "image": f"Необязательный файл в формате {IMAGE_FORMAT_NAMES} до {MAX_IMAGE_SIZE_MB} МБ.",
         }
         widgets = {
             "title": forms.TextInput(attrs={"class": "form-control", "placeholder": "Название проекта"}),
             "description": forms.Textarea(attrs={"class": "form-control", "rows": 5}),
             "category": forms.Select(attrs={"class": "form-select"}),
             "image": forms.ClearableFileInput(attrs={
-                "class": "form-control", "accept": "image/jpeg,image/png,image/webp",
+                "class": "form-control", "accept": IMAGE_ACCEPT,
             }),
         }
 
@@ -99,10 +103,10 @@ class IdeaForm(forms.ModelForm):
         image = self.cleaned_data["image"]
         if not image or "image" not in self.files:
             return image
-        if image.size > 5 * 1024 * 1024:
-            raise forms.ValidationError("Размер изображения не должен превышать 5 МБ.")
-        if image.image.format not in {"JPEG", "PNG", "WEBP"}:
-            raise forms.ValidationError("Выберите изображение в формате JPEG, PNG или WebP.")
+        if image.size > MAX_IMAGE_SIZE_BYTES:
+            raise forms.ValidationError(f"Размер изображения не должен превышать {MAX_IMAGE_SIZE_MB} МБ.")
+        if image.image.format not in IMAGE_FORMATS:
+            raise forms.ValidationError(f"Выберите изображение в формате {IMAGE_FORMAT_NAMES}.")
         return image
 
 

@@ -17,10 +17,13 @@ from catalog import queries
 from catalog.forms import (
     AvailableIdeaFilterForm, IdeaFilterForm, IdeaForm, OwnIdeaFilterForm, SelectIdeaForm,
 )
-from catalog.models import Idea, IdeaQuerySet
+from catalog.managers import IdeaQuerySet
+from catalog.models import Idea
 from catalog.parameters import integer_parameter
 from idea_hub.utils import DataMixin
-from participants.models import User, signed_in_user
+from catalog.constants import POPULAR_CATEGORY_MINIMUM
+from participants.models import User
+from participants.service import signed_in_user
 
 
 def invalid_search(request: HttpRequest, message: str) -> HttpResponse:
@@ -257,7 +260,7 @@ def authors(request: HttpRequest) -> HttpResponse:
 def statistics(request: HttpRequest) -> HttpResponse:
     """Показывает сводные показатели и категории, прошедшие заданный порог."""
     try:
-        minimum = integer_parameter(request.GET, "minimum", 2, minimum=0)
+        minimum = integer_parameter(request.GET, "minimum", POPULAR_CATEGORY_MINIMUM, minimum=0)
     except ValueError as error:
         return invalid_search(request, str(error))
     context = {

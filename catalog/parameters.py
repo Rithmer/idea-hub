@@ -2,8 +2,7 @@
 from collections.abc import Mapping
 from typing import overload
 
-
-MAX_PARAMETER_VALUE = 1_000_000
+from catalog.constants import MAX_PARAMETER_VALUE
 
 
 @overload

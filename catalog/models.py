@@ -4,18 +4,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
-
-class IdeaQuerySet(models.QuerySet["Idea"]):
-    """Повторно используемые выборки идей каталога."""
-
-    def with_people_and_category(self):
-        return self.select_related("category", "author", "selected_by")
-
-    def available(self):
-        return self.exclude(status=Idea.Status.TAKEN)
-
-    def taken(self):
-        return self.filter(status=Idea.Status.TAKEN)
+from catalog.managers import IdeaQuerySet
+from idea_hub.constants import IDEA_STATUS_MAX_LENGTH, IDEA_TITLE_MAX_LENGTH
 
 
 class Idea(models.Model):
@@ -29,7 +19,7 @@ class Idea(models.Model):
 
     objects = IdeaQuerySet.as_manager()
 
-    title = models.CharField("Название", max_length=200)
+    title = models.CharField("Название", max_length=IDEA_TITLE_MAX_LENGTH)
     description = models.TextField("Описание")
     image = models.ImageField("Иллюстрация", upload_to="ideas/", blank=True)
     category = models.ForeignKey(
@@ -41,7 +31,7 @@ class Idea(models.Model):
         related_name="authored_ideas", verbose_name="Автор",
     )
     status = models.CharField(
-        "Статус", max_length=10, choices=Status.choices, default=Status.AVAILABLE,
+        "Статус", max_length=IDEA_STATUS_MAX_LENGTH, choices=Status.choices, default=Status.AVAILABLE,
         help_text="Для взятой идеи укажите участника в поле «Выбрал».",
     )
     selected_by = models.ForeignKey(

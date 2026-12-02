@@ -75,7 +75,6 @@ LOGIN_URL = "participants:login"
 LOGIN_REDIRECT_URL = "homepage:index"
 LOGOUT_REDIRECT_URL = "homepage:index"
 
-# Письма сохраняются в файлы; каталог sent_emails/ исключён из Git.
 EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
 EMAIL_FILE_PATH = BASE_DIR / "sent_emails"
 DEFAULT_FROM_EMAIL = "ideahub@example.com"

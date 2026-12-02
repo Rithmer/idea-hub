@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
+from idea_hub.constants import USER_NAME_MAX_LENGTH
 from participants.models import User
 
 
@@ -22,7 +23,7 @@ class LoginForm(AuthenticationForm):
 class RegistrationForm(UserCreationForm):
     """Регистрация участника с именем для интерфейса и обязательной почтой."""
 
-    name = forms.CharField(label="Имя для отображения", max_length=150)
+    name = forms.CharField(label="Имя для отображения", max_length=USER_NAME_MAX_LENGTH)
     email = forms.EmailField(label="Электронная почта", help_text="Понадобится для восстановления пароля.")
 
     class Meta(UserCreationForm.Meta):
@@ -39,7 +40,6 @@ class RegistrationForm(UserCreationForm):
         return email
 
     def clean_password2(self) -> str:
-        # Совпадение паролей и валидаторы Django проверяет UserCreationForm.clean() после этого метода.
         password = self.cleaned_data["password2"]
         username = self.cleaned_data.get("username")
 

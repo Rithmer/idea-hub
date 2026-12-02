@@ -4,7 +4,8 @@ from django.views.generic import CreateView, TemplateView, UpdateView
 
 from idea_hub.utils import DataMixin
 from participants.forms import ProfileForm, RegistrationForm
-from participants.models import User, signed_in_user
+from participants.models import User
+from participants.service import signed_in_user
 
 
 class RegisterView(DataMixin, CreateView):
